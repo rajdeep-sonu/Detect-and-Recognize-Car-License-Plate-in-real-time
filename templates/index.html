@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadEye — AI License Plate Recognition</title>
+  <meta name="description" content="RoadEye: Real-time and image-based car license plate detection and recognition powered by OpenCV deep learning." />
+  <link rel="icon" href="/static/logo.png" type="image/png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════ DESIGN TOKENS ═══════════════════ */
+    :root {
+      /* Backgrounds — deep black with purple undertone */
+      --bg:        #07050f;
+      --surface:   #0d0a1e;
+      --card:      #120e28;
+      --input-bg:  #1a1535;
+      --border:    #251e44;
+      --border-h:  #3a2f6e;
+
+      /* Accent palette — purple → blue → pink → orange */
+      --purple:    #9b5de5;
+      --blue:      #4361ee;
+      --pink:      #f72585;
+      --orange:    #f9a825;
+      --magenta:   #d63af9;
+
+      /* Gradients */
+      --grad-main:  linear-gradient(135deg, #9b5de5, #4361ee);
+      --grad-hot:   linear-gradient(135deg, #f72585, #f9a825);
+      --grad-full:  linear-gradient(135deg, #9b5de5, #4361ee, #f72585);
+      --grad-text:  linear-gradient(90deg, #9b5de5, #d63af9, #f72585);
+      --grad-glow:  linear-gradient(135deg, rgba(155,93,229,.3), rgba(67,97,238,.2));
+
+      --text-1: #f0eeff;
+      --text-2: #8878bb;
+      --text-3: #4d4475;
+
+      --r-xs: 6px;
+      --r-sm: 10px;
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-xl: 30px;
+
+      --shadow-deep: 0 8px 40px rgba(0,0,0,.7);
+      --glow-purple: 0 0 28px rgba(155,93,229,.35);
+      --glow-pink:   0 0 28px rgba(247,37,133,.3);
+
+      --t: 190ms;
+      --ease: cubic-bezier(.4,0,.2,1);
+
+      --sidebar-w: 270px;
+      --panel-w:   300px;
+      --header-h:  60px;
+    }
+
+    /* ═══════════════════ RESET ═══════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { height: 100%; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text-1);
+      height: 100%;
+      overflow: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-h); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--purple); }
+
+    /* ═══════════════════ LAYOUT ═══════════════════ */
+    .shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr var(--panel-w);
+      grid-template-rows: var(--header-h) 1fr;
+      grid-template-areas: "hd hd hd" "sb mn pn";
+      height: 100vh;
+    }
+
+    /* ═══════════════════ DECORATIVE BG GLOWS ═══════════════════ */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 20% 10%, rgba(155,93,229,.12) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 40% at 80% 90%, rgba(247,37,133,.09) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 35% at 60% 20%, rgba(67,97,238,.08) 0%, transparent 70%);
+    }
+
+    /* ═══════════════════ HEADER ═══════════════════ */
+    header {
+      grid-area: hd;
+      position: relative; z-index: 200;
+      background: rgba(13,10,30,.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center;
+      justify-content: space-between;
+      padding: 0 20px; gap: 12px;
+    }
+
+    /* Logo */
+    .logo { display: flex; align-items: center; gap: 11px; text-decoration: none; flex-shrink: 0; }
+    .logo-img {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1.5px solid rgba(155,93,229,.5);
+      box-shadow: var(--glow-purple);
+      flex-shrink: 0;
+    }
+    .logo-text-wrap { display: flex; flex-direction: column; }
+    .logo-name {
+      font-size: 19px; font-weight: 900; letter-spacing: -0.6px; line-height: 1;
+      background: var(--grad-text);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .logo-sub {
+      font-size: 9.5px; font-weight: 600; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--text-3); margin-top: 1px;
+    }
+
+    /* Header pills */
+    .header-pills { display: flex; gap: 8px; align-items: center; flex: 1; justify-content: center; flex-wrap: wrap; }
+    .hpill {
+      background: rgba(37,30,68,.7);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 11.5px; font-weight: 500; color: var(--text-2);
+      display: flex; align-items: center; gap: 7px;
+      backdrop-filter: blur(8px);
+    }
+    .hpill b { color: var(--text-1); font-weight: 700; }
+    .hpill.accent-pill {
+      border-color: rgba(155,93,229,.4);
+      background: rgba(155,93,229,.1);
+    }
+
+    .live-ring {
+      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+      background: var(--pink);
+      box-shadow: 0 0 8px var(--pink);
+      animation: pulse-ring 1.6s ease-in-out infinite;
+    }
+    .live-ring.on { background: #39ff8a; box-shadow: 0 0 8px #39ff8a; }
+    @keyframes pulse-ring { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(.85)} }
+
+    .header-right { display: flex; gap: 8px; flex-shrink: 0; }
+
+    /* Hamburger */
+    .hamburger {
+      display: none; align-items: center; justify-content: center;
+      background: none; border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 7px 11px;
+      color: var(--text-2); font-size: 16px; cursor: pointer;
+      transition: all var(--t) var(--ease);
+    }
+    .hamburger:hover { border-color: var(--purple); color: var(--purple); }
+    @media(max-width:768px){ .hamburger { display: flex; } }
+
+    /* ═══════════════════ BUTTONS ═══════════════════ */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 18px; border-radius: var(--r-sm);
+      font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; border: none; transition: all var(--t) var(--ease);
+      text-decoration: none; white-space: nowrap; position: relative; overflow: hidden;
+    }
+    .btn::after {
+      content: ''; position: absolute; inset: 0;
+      background: rgba(255,255,255,.06);
+      opacity: 0; transition: opacity var(--t) var(--ease);
+    }
+    .btn:hover::after { opacity: 1; }
+    .btn-full { width: 100%; }
+
+    .btn-primary {
+      background: var(--grad-main);
+      color: #fff;
+      box-shadow: 0 2px 16px rgba(155,93,229,.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: var(--glow-purple); }
+
+    .btn-hot {
+      background: var(--grad-hot);
+      color: #fff;
+      box-shadow: 0 2px 16px rgba(247,37,133,.3);
+    }
+    .btn-hot:hover { transform: translateY(-1px); box-shadow: var(--glow-pink); }
+
+    .btn-ghost {
+      background: rgba(37,30,68,.6); border: 1px solid var(--border-h);
+      color: var(--text-2);
+    }
+    .btn-ghost:hover { border-color: var(--purple); color: var(--purple); }
+
+    .btn-danger {
+      background: rgba(247,37,133,.08); border: 1px solid var(--pink);
+      color: var(--pink);
+    }
+    .btn-danger:hover { background: var(--pink); color: #fff; }
+    .btn-sm { padding: 6px 13px; font-size: 11.5px; }
+    .btn-xs { padding: 5px 10px; font-size: 11px; }
+
+    /* ═══════════════════ SIDEBAR ═══════════════════ */
+    .sidebar {
+      grid-area: sb; position: relative; z-index: 10;
+      background: rgba(13,10,30,.95);
+      backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      display: flex; flex-direction: column;
+    }
+
+    .sb-header {
+      padding: 14px 16px 10px;
+      font-size: 10px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase;
+      background: var(--grad-main);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .sb-sect { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .sb-label {
+      font-size: 9.5px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--text-3); margin-bottom: 12px;
+    }
+
+    /* Sliders */
+    .sl-row { margin-bottom: 13px; }
+    .sl-row:last-child { margin-bottom: 0; }
+    .sl-head {
+      display: flex; justify-content: space-between;
+      font-size: 11.5px; color: var(--text-2); margin-bottom: 6px;
+    }
+    .sl-head span { color: var(--text-1); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px;
+      background: var(--border-h);
+      border-radius: 99px; outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 15px; height: 15px; border-radius: 50%;
+      background: var(--grad-main);
+      box-shadow: 0 0 8px rgba(155,93,229,.6);
+      cursor: pointer; transition: transform var(--t) var(--ease);
+    }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.4); }
+    input[type=range]::-webkit-slider-runnable-track {
+      background: linear-gradient(90deg, var(--purple), var(--blue));
+      height: 3px; border-radius: 99px;
+    }
+
+    .sb-btns { display: flex; flex-direction: column; gap: 8px; }
+    .sb-btns-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    hr.divider { border: none; border-top: 1px solid var(--border); margin: 2px 0; }
+
+    /* ═══════════════════ MAIN ═══════════════════ */
+    .main { grid-area: mn; display: flex; flex-direction: column; overflow: hidden; position: relative; z-index: 1; }
+
+    /* Mode Tabs */
+    .mode-tabs {
+      display: flex; gap: 0;
+      background: rgba(13,10,30,.9); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 18px; flex-shrink: 0; overflow-x: auto;
+    }
+    .mode-tabs::-webkit-scrollbar { height: 0; }
+
+    .tab-btn {
+      padding: 14px 20px; font-size: 13px; font-weight: 600;
+      color: var(--text-3);
+      background: none; border: none; cursor: pointer;
+      border-bottom: 2.5px solid transparent;
+      transition: all var(--t) var(--ease);
+      display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    }
+    .tab-btn:hover { color: var(--text-2); }
+    .tab-btn.active {
+      color: var(--text-1);
+      border-bottom-color: var(--purple);
+      background: linear-gradient(to bottom, rgba(155,93,229,.08), transparent);
+    }
+    .tab-icon { font-size: 15px; }
+
+    /* Content */
+    .content-area { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .mode-panel { display: none; flex-direction: column; gap: 14px; }
+    .mode-panel.active { display: flex; }
+
+    /* ─── VIDEO WRAP ─── */
+    .video-wrap {
+      position: relative; background: #000;
+      border-radius: var(--r-lg); overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-deep), 0 0 0 1px rgba(155,93,229,.08);
+      aspect-ratio: 16/9; max-height: 370px; flex-shrink: 0;
+    }
+    .video-wrap::before {
+      content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      background: linear-gradient(to bottom, rgba(155,93,229,.06) 0%, transparent 30%, transparent 70%, rgba(247,37,133,.04) 100%);
+    }
+    .video-feed { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    .v-overlay {
+      position: absolute; inset: 0; z-index: 2; pointer-events: none;
+      padding: 12px; display: flex; align-items: flex-start; justify-content: space-between;
+    }
+    .v-badge {
+      background: rgba(0,0,0,.7); backdrop-filter: blur(10px);
+      border: 1px solid rgba(155,93,229,.4); border-radius: 999px;
+      padding: 4px 13px; font-size: 11px; font-weight: 700; letter-spacing: .6px;
+      color: var(--purple); display: flex; align-items: center; gap: 7px;
+    }
+    .v-chips { display: flex; gap: 7px; }
+    .v-chip {
+      background: rgba(0,0,0,.7); backdrop-filter: blur(10px);
+      border: 1px solid var(--border-h); border-radius: 999px;
+      padding: 4px 11px; font-size: 11px; color: var(--text-2);
+    }
+
+    /* ─── STATS ─── */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; flex-shrink: 0;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 15px 16px;
+      position: relative; overflow: hidden;
+      transition: border-color var(--t), box-shadow var(--t);
+      cursor: default;
+    }
+    .stat-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2.5px;
+      background: var(--g);
+    }
+    .stat-card::after {
+      content: ''; position: absolute; inset: 0; opacity: 0;
+      background: var(--grad-glow);
+      transition: opacity .3s var(--ease);
+    }
+    .stat-card:hover { border-color: var(--border-h); }
+    .stat-card:hover::after { opacity: 1; }
+
+    .stat-card[data-g="a"] { --g: linear-gradient(90deg, #9b5de5, #4361ee, transparent); }
+    .stat-card[data-g="b"] { --g: linear-gradient(90deg, #d63af9, #9b5de5, transparent); }
+    .stat-card[data-g="c"] { --g: linear-gradient(90deg, #f72585, #d63af9, transparent); }
+    .stat-card[data-g="d"] { --g: linear-gradient(90deg, #f9a825, #f72585, transparent); }
+
+    .s-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--text-3); margin-bottom: 7px; position: relative; z-index: 1; }
+    .s-value { font-size: 27px; font-weight: 900; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; position: relative; z-index: 1; }
+    .s-value.gradient {
+      background: var(--grad-text);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .s-sub { font-size: 11px; color: var(--text-3); margin-top: 5px; position: relative; z-index: 1; }
+
+    /* ─── HISTORY TABLE ─── */
+    .history-box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-lg); overflow: hidden; flex-shrink: 0;
+    }
+    .box-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 18px; border-bottom: 1px solid var(--border);
+      gap: 10px; flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(155,93,229,.06), transparent);
+    }
+    .box-title {
+      font-size: 13.5px; font-weight: 700;
+      background: var(--grad-text);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .box-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    .search-input {
+      background: var(--input-bg); border: 1px solid var(--border);
+      color: var(--text-1); padding: 7px 13px;
+      border-radius: var(--r-sm); font-size: 12px; outline: none;
+      font-family: 'Inter', sans-serif;
+      transition: border-color var(--t) var(--ease);
+      width: 170px;
+    }
+    .search-input:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(155,93,229,.15); }
+    .search-input::placeholder { color: var(--text-3); }
+
+    .table-wrap { overflow: auto; max-height: 250px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead { position: sticky; top: 0; background: var(--card); z-index: 1; }
+    th {
+      padding: 9px 14px; text-align: left;
+      font-size: 10px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase;
+      color: var(--text-3); border-bottom: 1px solid var(--border);
+    }
+    td { padding: 9px 14px; border-bottom: 1px solid rgba(37,30,68,.5); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr { transition: background var(--t) var(--ease); }
+    tr:hover td { background: rgba(155,93,229,.05); }
+
+    .plate-thumb { width: 58px; height: 22px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); }
+    .plate-mono {
+      font-family: 'JetBrains Mono', monospace; font-size: 12.5px; font-weight: 700;
+      color: var(--magenta); letter-spacing: 2.5px;
+      background: rgba(214,58,249,.08); padding: 3px 9px; border-radius: 6px;
+    }
+    .conf-row { display: flex; align-items: center; gap: 8px; }
+    .conf-track { flex: 1; height: 3px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .conf-fill { height: 100%; background: var(--grad-main); border-radius: 99px; }
+    .conf-pct { font-size: 11px; color: var(--text-2); min-width: 36px; text-align: right; }
+
+    .src-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+    }
+    .src-badge.live  { background: rgba(155,93,229,.15); color: var(--purple); border: 1px solid rgba(155,93,229,.3); }
+    .src-badge.image { background: rgba(247,37,133,.12); color: var(--pink);   border: 1px solid rgba(247,37,133,.3); }
+    .src-badge.video { background: rgba(249,168,37,.1);  color: var(--orange); border: 1px solid rgba(249,168,37,.3); }
+
+    /* ═══════════════════ IMAGE UPLOAD MODE ═══════════════════ */
+    .drop-zone {
+      border: 2px dashed var(--border-h);
+      border-radius: var(--r-xl);
+      background: linear-gradient(135deg, rgba(18,14,40,.8), rgba(26,21,53,.6));
+      padding: 44px 28px;
+      text-align: center; cursor: pointer;
+      transition: all var(--t) var(--ease);
+      position: relative;
+    }
+    .drop-zone.img-zone:hover, .drop-zone.img-zone.drag-over {
+      border-color: var(--pink);
+      background: linear-gradient(135deg, rgba(247,37,133,.08), rgba(155,93,229,.06));
+      box-shadow: var(--glow-pink);
+    }
+    .drop-zone.vid-zone:hover, .drop-zone.vid-zone.drag-over {
+      border-color: var(--orange);
+      background: linear-gradient(135deg, rgba(249,168,37,.08), rgba(247,37,133,.06));
+      box-shadow: 0 0 28px rgba(249,168,37,.25);
+    }
+    .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    .dz-icon {
+      font-size: 44px; margin-bottom: 14px; line-height: 1;
+      filter: drop-shadow(0 0 12px rgba(155,93,229,.5));
+    }
+    .dz-title { font-size: 16px; font-weight: 800; margin-bottom: 8px; }
+    .dz-title.img-title {
+      background: var(--grad-hot);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .dz-title.vid-title {
+      background: linear-gradient(90deg, var(--orange), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .dz-sub { font-size: 13px; color: var(--text-2); }
+    .dz-fmts { font-size: 11px; color: var(--text-3); margin-top: 8px; }
+
+    /* Image result */
+    .img-result { display: none; flex-direction: column; gap: 14px; }
+    .img-result.visible { display: flex; }
+
+    .result-img-wrap {
+      position: relative; background: #000;
+      border-radius: var(--r-lg); overflow: hidden;
+      border: 1px solid var(--border); max-height: 370px;
+    }
+    .result-img { width: 100%; object-fit: contain; display: block; max-height: 370px; }
+
+    .loading-overlay {
+      display: none; position: absolute; inset: 0;
+      background: rgba(7,5,15,.88); backdrop-filter: blur(6px);
+      z-index: 10; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      border-radius: var(--r-lg);
+    }
+    .loading-overlay.visible { display: flex; }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border-h);
+      border-top-color: var(--purple);
+      border-right-color: var(--pink);
+      border-radius: 50%;
+      animation: spin .75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 13px; color: var(--text-2); font-weight: 500; }
+
+    .result-plates { display: flex; flex-wrap: wrap; gap: 11px; }
+    .rp-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 14px 16px;
+      display: flex; align-items: center; gap: 14px;
+      flex: 1; min-width: 200px;
+      animation: slideUp .3s var(--ease);
+      position: relative; overflow: hidden;
+    }
+    .rp-card::before { content: ''; position: absolute; top:0; left:0; right:0; height:2px; background: var(--grad-hot); }
+    @keyframes slideUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+    .rp-thumb { width: 76px; height: 30px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+    .rp-plate {
+      font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 700;
+      background: var(--grad-hot);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      letter-spacing: 3px;
+    }
+    .rp-conf { font-size: 11px; color: var(--text-2); margin-top: 4px; }
+
+    .no-plate-msg {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 22px; text-align: center;
+      color: var(--text-3); font-size: 13px;
+    }
+
+    /* Video upload */
+    .vid-status {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 16px 18px;
+      display: none; align-items: center; gap: 14px;
+    }
+    .vid-status.visible { display: flex; }
+    .vid-status-name { font-size: 12.5px; font-weight: 600; margin-bottom: 8px; color: var(--text-1); }
+    .prog-track { flex: 1; height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--purple), var(--pink), var(--orange)); border-radius: 99px; transition: width .3s var(--ease); }
+    .prog-pct { font-size: 12px; color: var(--text-2); min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .vid-stream-box { display: none; flex-direction: column; gap: 12px; }
+    .vid-stream-box.visible { display: flex; }
+
+    /* ═══════════════════ SIDE PANEL ═══════════════════ */
+    .panel {
+      grid-area: pn; position: relative; z-index: 10;
+      background: rgba(13,10,30,.95); backdrop-filter: blur(16px);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .panel-hd {
+      padding: 14px 14px 12px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: linear-gradient(135deg, rgba(155,93,229,.08), transparent);
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: .3px;
+      background: var(--grad-text);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .badge {
+      display: inline-block; padding: 2px 10px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; letter-spacing: .4px;
+      background: linear-gradient(135deg, rgba(155,93,229,.2), rgba(247,37,133,.15));
+      border: 1px solid rgba(155,93,229,.35);
+      color: var(--purple);
+    }
+
+    .panel-feed { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+
+    .feed-card {
+      background: linear-gradient(135deg, rgba(18,14,40,.9), rgba(26,21,53,.7));
+      border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 11px;
+      display: flex; gap: 11px; align-items: flex-start;
+      animation: slideRight .25s var(--ease);
+      transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+    }
+    .feed-card:hover { border-color: var(--border-h); box-shadow: 0 0 14px rgba(155,93,229,.15); }
+    @keyframes slideRight { from{opacity:0;transform:translateX(16px)} to{opacity:1;transform:translateX(0)} }
+
+    .feed-thumb { width: 78px; height: 32px; flex-shrink: 0; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+    .feed-info { flex: 1; min-width: 0; }
+    .feed-plate {
+      font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700;
+      letter-spacing: 2.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: var(--grad-text);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .feed-meta { display: flex; gap: 8px; margin-top: 5px; font-size: 10px; color: var(--text-3); align-items: center; }
+    .feed-conf { color: var(--purple); font-weight: 700; font-size: 11px; }
+
+    /* Empty state */
+    .empty-pane {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      padding: 32px 18px; text-align: center; color: var(--text-3); font-size: 12.5px;
+    }
+    .empty-icon { font-size: 32px; opacity: .3; filter: grayscale(1); }
+
+    /* ═══════════════════ VEHICLE PRESETS ═══════════════════ */
+    .preset-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    }
+    .preset-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 10px 8px; border-radius: var(--r-md);
+      border: 1px solid var(--border-h);
+      background: rgba(37,30,68,.5);
+      color: var(--text-2); font-family: 'Inter', sans-serif;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      transition: all var(--t) var(--ease);
+    }
+    .preset-btn .p-icon { font-size: 18px; }
+    .preset-btn:hover { border-color: var(--purple); color: var(--purple); background: rgba(155,93,229,.1); }
+    .preset-btn.active {
+      background: var(--grad-main);
+      border-color: transparent; color: #fff;
+      box-shadow: 0 0 14px rgba(155,93,229,.35);
+    }
+
+    /* OCR engine badge */
+    .ocr-pill {
+      background: rgba(249,168,37,.1);
+      border: 1px solid rgba(249,168,37,.35);
+      border-radius: 999px; padding: 4px 11px;
+      font-size: 10.5px; font-weight: 700; color: var(--orange);
+      display: flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .ocr-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); flex-shrink: 0; }
+    .ocr-pill.tess { background: rgba(57,255,138,.1); border-color: rgba(57,255,138,.35); color: #39ff8a; }
+    .ocr-pill.tess .ocr-dot { background: #39ff8a; }
+
+    /* ═══════════════════ TOAST ═══════════════════ */
+    #toasts { position: fixed; bottom: 22px; right: 22px; display: flex; flex-direction: column; gap: 9px; z-index: 9999; }
+    .toast {
+      background: var(--card); border: 1px solid var(--border-h);
+      border-radius: var(--r-md); padding: 10px 16px;
+      font-size: 12.5px; font-weight: 500; color: var(--text-1);
+      box-shadow: var(--shadow-deep);
+      animation: toastIn .25s var(--ease);
+      display: flex; align-items: center; gap: 9px; max-width: 290px;
+      backdrop-filter: blur(12px);
+    }
+    .toast.ok  { border-color: rgba(155,93,229,.6); box-shadow: 0 0 20px rgba(155,93,229,.2); }
+    .toast.err { border-color: rgba(247,37,133,.5); box-shadow: 0 0 20px rgba(247,37,133,.2); }
+    @keyframes toastIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ═══════════════════ RESPONSIVE ═══════════════════ */
+    @media(max-width:1200px){ :root{ --sidebar-w:230px; --panel-w:258px; } }
+    @media(max-width:980px){
+      :root{ --sidebar-w:198px; --panel-w:228px; }
+      .stats-grid { grid-template-columns: repeat(2,1fr); }
+      .s-value { font-size:22px; }
+    }
+    @media(max-width:768px){
+      body { overflow: auto; }
+      .shell { display: flex; flex-direction: column; height: auto; min-height: 100vh; }
+      header { position: sticky; top: 0; }
+      .header-pills { display: none; }
+      .sidebar {
+        order: 99; border-right: none; border-top: 1px solid var(--border);
+        max-height: 0; overflow: hidden; transition: max-height .4s var(--ease);
+      }
+      .sidebar.open { max-height: 700px; }
+      .main { order: 2; }
+      .panel { order: 3; max-height: 360px; border-left: none; border-top: 1px solid var(--border); }
+      .content-area { padding: 12px 14px; }
+      .stats-grid { grid-template-columns: repeat(2,1fr); gap: 9px; }
+      .mode-tabs { overflow-x: auto; padding: 0 12px; }
+      .tab-btn { padding: 12px 14px; font-size: 12px; }
+      .table-wrap { max-height: 200px; }
+    }
+    @media(max-width:480px){
+      :root { --header-h: 52px; }
+      .logo-sub { display: none; }
+      .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .s-value { font-size: 20px; }
+      .s-label { font-size: 9px; }
+      .btn { font-size: 11px; padding: 7px 12px; }
+      .tab-btn { padding: 10px 12px; font-size: 11px; gap: 5px; }
+      .tab-icon { font-size: 13px; }
+      .panel { max-height: 300px; }
+      .result-plates { flex-direction: column; }
+      .rp-card { min-width: unset; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell" id="shell">
+
+  <!-- ═══════════ HEADER ═══════════ -->
+  <header>
+    <a href="/" class="logo">
+      <img src="/static/logo.png" alt="RoadEye Logo" class="logo-img" />
+      <div class="logo-text-wrap">
+        <div class="logo-name">RoadEye</div>
+        <div class="logo-sub">AI License Plate Recognition</div>
+      </div>
+    </a>
+
+    <div class="header-pills">
+      <div class="hpill accent-pill">
+        <div class="live-ring on" id="hdr-ring"></div> Live
+      </div>
+      <div class="hpill">Total&nbsp;<b id="hdr-total">0</b></div>
+      <div class="hpill">Last&nbsp;<b id="hdr-last" style="font-family:'JetBrains Mono',monospace;letter-spacing:2px">—</b></div>
+      <div class="hpill" id="fps-pill">— fps</div>
+      <div class="ocr-pill" id="ocr-pill"><div class="ocr-dot"></div><span id="ocr-label">Loading…</span></div>
+    </div>
+
+    <div class="header-right">
+      <button class="btn btn-ghost btn-sm" onclick="exportData('csv')">⬇ CSV</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportData('json')">⬇ JSON</button>
+      <button class="hamburger" onclick="toggleSidebar()">☰</button>
+    </div>
+  </header>
+
+  <!-- ═══════════ SIDEBAR ═══════════ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-header">⚙ Detection Settings</div>
+
+    <!-- Vehicle Presets -->
+    <div class="sb-sect">
+      <div class="sb-label">🚗 Vehicle Preset</div>
+      <div class="preset-grid">
+        <button class="preset-btn active" id="preset-universal" onclick="applyPreset('universal')"><span class="p-icon">🌐</span>Universal</button>
+        <button class="preset-btn" id="preset-car"       onclick="applyPreset('car')"><span class="p-icon">🚗</span>Car</button>
+        <button class="preset-btn" id="preset-motorcycle" onclick="applyPreset('motorcycle')"><span class="p-icon">🏍</span>Motorcycle</button>
+        <button class="preset-btn" id="preset-truck"    onclick="applyPreset('truck')"><span class="p-icon">🚛</span>Truck/Bus</button>
+      </div>
+    </div>
+
+    <div class="sb-sect">
+      <div class="sb-label">Plate Detection</div>
+      <div class="sl-row">
+        <div class="sl-head">Min Plate Area <span id="lbl-min-area">4100</span></div>
+        <input type="range" id="sl-min-area" min="500" max="12000" value="4100" step="100" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Max Plate Area <span id="lbl-max-area">15000</span></div>
+        <input type="range" id="sl-max-area" min="5000" max="60000" value="15000" step="500" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Min Characters <span id="lbl-min-chars">6</span></div>
+        <input type="range" id="sl-min-chars" min="2" max="10" value="6" step="1" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Pad Pixels <span id="lbl-add-pixel">4</span></div>
+        <input type="range" id="sl-add-pixel" min="0" max="12" value="4" step="1" />
+      </div>
+    </div>
+
+    <div class="sb-sect">
+      <div class="sb-label">Character Filters</div>
+      <div class="sl-row">
+        <div class="sl-head">Min Solidity <span id="lbl-solidity">0.25</span></div>
+        <input type="range" id="sl-solidity" min="0.05" max="0.5" value="0.25" step="0.01" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Height Min <span id="lbl-hmin">0.35</span></div>
+        <input type="range" id="sl-hmin" min="0.1" max="0.8" value="0.35" step="0.01" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Height Max <span id="lbl-hmax">0.97</span></div>
+        <input type="range" id="sl-hmax" min="0.5" max="1.0" value="0.97" step="0.01" />
+      </div>
+    </div>
+
+    <!-- Quality & Speed -->
+    <div class="sb-sect">
+      <div class="sb-label">Quality &amp; Speed</div>
+      <div class="sl-row">
+        <div class="sl-head">Min Confidence <span id="lbl-conf-thr">45%</span></div>
+        <input type="range" id="sl-conf-thr" min="0.10" max="0.90" value="0.45" step="0.05" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head">Process Every <span id="lbl-skip">3</span> Frames</div>
+        <input type="range" id="sl-skip" min="1" max="12" value="3" step="1" />
+      </div>
+      <div style="font-size:10px;color:var(--text-3);margin-top:4px;line-height:1.5">
+        ↑ Higher skip = faster stream, fewer detections<br/>
+        ↑ Higher confidence = fewer false positives
+      </div>
+    </div>
+
+    <div class="sb-sect">
+      <div class="sb-label">Actions</div>
+      <div class="sb-btns">
+        <button class="btn btn-primary btn-full" onclick="applySettings()">⚡ Apply Settings</button>
+        <button class="btn btn-ghost btn-full" onclick="resetSettings()">↺ Reset Defaults</button>
+        <hr class="divider"/>
+        <div class="sb-btns-2">
+          <button class="btn btn-ghost btn-full" onclick="exportData('csv')">⬇ CSV</button>
+          <button class="btn btn-ghost btn-full" onclick="exportData('json')">⬇ JSON</button>
+        </div>
+        <hr class="divider"/>
+        <button class="btn btn-danger btn-full" onclick="clearHistory()">🗑 Clear History</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══════════ MAIN ═══════════ -->
+  <main class="main">
+    <nav class="mode-tabs" role="tablist">
+      <button class="tab-btn active" id="tab-live"  onclick="switchMode('live')"  role="tab"><span class="tab-icon">📡</span> Live Stream</button>
+      <button class="tab-btn"        id="tab-image" onclick="switchMode('image')" role="tab"><span class="tab-icon">🖼</span> Upload Image</button>
+      <button class="tab-btn"        id="tab-video" onclick="switchMode('video')" role="tab"><span class="tab-icon">🎬</span> Upload Video</button>
+    </nav>
+
+    <div class="content-area">
+
+      <!-- ── LIVE ── -->
+      <div class="mode-panel active" id="panel-live">
+        <div class="video-wrap">
+          <img id="live-feed" class="video-feed" src="/api/stream" alt="Live Feed" />
+          <div class="v-overlay">
+            <div class="v-badge"><div class="live-ring on"></div>LIVE</div>
+            <div class="v-chips">
+              <div class="v-chip" id="fps-chip">— fps</div>
+              <div class="v-chip" id="frame-chip">Frame —</div>
+              <div class="v-chip" id="preset-chip">🌐 Universal</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card" data-g="a">
+            <div class="s-label">Total Detected</div>
+            <div class="s-value gradient" id="stat-total">0</div>
+            <div class="s-sub">all sessions</div>
+          </div>
+          <div class="stat-card" data-g="b">
+            <div class="s-label">Last Plate</div>
+            <div class="s-value" id="stat-last" style="font-family:'JetBrains Mono',monospace;font-size:17px;letter-spacing:3px;background:var(--grad-hot);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">—</div>
+            <div class="s-sub">most recent</div>
+          </div>
+          <div class="stat-card" data-g="c">
+            <div class="s-label">Avg Confidence</div>
+            <div class="s-value gradient" id="stat-conf">—</div>
+            <div class="s-sub">% accuracy</div>
+          </div>
+          <div class="stat-card" data-g="d">
+            <div class="s-label">Unique Plates</div>
+            <div class="s-value gradient" id="stat-unique">0</div>
+            <div class="s-sub">distinct reads</div>
+          </div>
+        </div>
+
+        <div class="history-box">
+          <div class="box-header">
+            <div class="box-title">Detection History</div>
+            <div class="box-actions">
+              <input class="search-input" id="search-input" type="text" placeholder="Search plates…" oninput="renderTable()" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Thumbnail</th><th>Plate</th><th>Confidence</th><th>Source</th><th>Time</th></tr></thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="6"><div class="empty-pane"><div class="empty-icon">🔍</div>Awaiting detections…</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── IMAGE UPLOAD ── -->
+      <div class="mode-panel" id="panel-image">
+        <div class="drop-zone img-zone" id="img-dropzone"
+             ondragover="onDrag(event,'img-dropzone')" ondragleave="offDrag('img-dropzone')" ondrop="onImgDrop(event)">
+          <input type="file" id="img-file-input" accept="image/*" onchange="handleImageFile(event)" />
+          <div class="dz-icon">🖼</div>
+          <div class="dz-title img-title">Drop a car image here</div>
+          <div class="dz-sub">or click to browse your files</div>
+          <div class="dz-fmts">JPG · PNG · BMP · TIFF · WebP</div>
+        </div>
+
+        <div class="img-result" id="img-result">
+          <div style="position:relative">
+            <div class="result-img-wrap">
+              <img id="result-img" class="result-img" src="" alt="Annotated result" />
+            </div>
+            <div class="loading-overlay" id="img-loading">
+              <div class="spinner"></div>
+              <div class="loading-text">Analyzing image…</div>
+            </div>
+          </div>
+          <div id="result-plates-area"></div>
+          <div style="display:flex;gap:9px">
+            <button class="btn btn-ghost" onclick="resetImageMode()">← Analyze Another</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── VIDEO UPLOAD ── -->
+      <div class="mode-panel" id="panel-video">
+        <div class="drop-zone vid-zone" id="vid-dropzone"
+             ondragover="onDrag(event,'vid-dropzone')" ondragleave="offDrag('vid-dropzone')" ondrop="onVidDrop(event)">
+          <input type="file" id="vid-file-input" accept="video/*" onchange="handleVideoFile(event)" />
+          <div class="dz-icon">🎬</div>
+          <div class="dz-title vid-title">Drop a car video here</div>
+          <div class="dz-sub">or click to browse your files</div>
+          <div class="dz-fmts">MP4 · MOV · AVI · MKV · WMV · Max 200 MB</div>
+        </div>
+
+        <div class="vid-status" id="vid-status">
+          <div style="flex:1">
+            <div class="vid-status-name" id="vid-status-name">Uploading…</div>
+            <div class="prog-track"><div class="prog-fill" id="vid-progress"></div></div>
+          </div>
+          <span class="prog-pct" id="vid-pct">0%</span>
+        </div>
+
+        <div class="vid-stream-box" id="vid-stream-box">
+          <div class="video-wrap">
+            <img id="vid-feed" class="video-feed" src="" alt="Uploaded Video Stream" />
+            <div class="v-overlay">
+              <div class="v-badge"><div class="live-ring on"></div>PROCESSING</div>
+              <div class="v-chips"><div class="v-chip" id="vid-filename-chip">—</div></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:9px;flex-wrap:wrap">
+            <button class="btn btn-ghost" onclick="resetVideoMode()">← Upload Another</button>
+            <button class="btn btn-ghost" onclick="switchToDefault()">🔄 Use Default Video</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ═══════════ SIDE PANEL ═══════════ -->
+  <aside class="panel">
+    <div class="panel-hd">
+      <div class="panel-title">⚡ Live Detections</div>
+      <span class="badge" id="panel-count">0 plates</span>
+    </div>
+    <div class="panel-feed" id="panel-feed">
+      <div class="empty-pane">
+        <div class="empty-icon">📷</div>
+        Detections appear here in real-time.
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+/* ══════════ STATE ══════════ */
+let knownCount = 0, allRows = [], confArr = [], frameCount = 0, fpsTimer = Date.now();
+
+/* ══════════ MODE ══════════ */
+function switchMode(m) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + m).classList.add('active');
+  document.querySelectorAll('.mode-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + m).classList.add('active');
+}
+function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+/* ══════════ FPS ══════════ */
+document.getElementById('live-feed').addEventListener('load', () => {
+  frameCount++;
+  const now = Date.now(), dt = (now - fpsTimer) / 1000;
+  if (dt >= 1) {
+    const fps = (frameCount / dt).toFixed(1);
+    document.getElementById('fps-chip').textContent = `${fps} fps`;
+    document.getElementById('fps-pill').textContent = `${fps} fps`;
+    document.getElementById('frame-chip').textContent = `Frame ${frameCount}`;
+    frameCount = 0; fpsTimer = now;
+  }
+});
+
+/* ══════════ POLLING ══════════ */
+async function pollHistory() {
+  try {
+    const res = await fetch(`/api/history?since=${knownCount}`);
+    const json = await res.json();
+    if (json.data?.length) { json.data.forEach(addDetection); knownCount = json.total; updateStats(); }
+  } catch {}
+}
+
+function addDetection(det) {
+  allRows.unshift(det); confArr.push(det.conf);
+  const feed = document.getElementById('panel-feed');
+  const emp = feed.querySelector('.empty-pane');
+  if (emp) emp.remove();
+  const card = document.createElement('div');
+  card.className = 'feed-card';
+  card.innerHTML = `
+    <img class="feed-thumb" src="data:image/jpeg;base64,${det.img_b64}" alt="${det.plate}" />
+    <div class="feed-info">
+      <div class="feed-plate">${det.plate}</div>
+      <div class="feed-meta">
+        <span class="feed-conf">${det.conf}%</span>
+        <span>${srcLabel(det.source)}</span>
+        <span>${det.timestamp.split(' ')[1]}</span>
+      </div>
+    </div>`;
+  feed.insertBefore(card, feed.firstChild);
+  if (feed.children.length > 40) feed.lastChild.remove();
+  renderTable();
+}
+
+function srcLabel(s) { return s === 'image' ? '🔵 Image' : s === 'video' ? '🟠 Video' : '🟣 Live'; }
+function srcClass(s) { return s || 'live'; }
+
+function renderTable() {
+  const tbody = document.getElementById('history-tbody');
+  const q = document.getElementById('search-input')?.value?.toLowerCase() || '';
+  const rows = allRows.filter(r => r.plate.toLowerCase().includes(q) || r.timestamp.includes(q));
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-pane"><div class="empty-icon">🔍</div>${q ? 'No matches.' : 'Awaiting detections…'}</div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td style="color:var(--text-3)">${r.id}</td>
+      <td><img class="plate-thumb" src="data:image/jpeg;base64,${r.img_b64}" alt="${r.plate}" /></td>
+      <td><span class="plate-mono">${r.plate}</span></td>
+      <td><div class="conf-row"><div class="conf-track"><div class="conf-fill" style="width:${r.conf}%"></div></div><span class="conf-pct">${r.conf}%</span></div></td>
+      <td><span class="src-badge ${srcClass(r.source)}">${srcLabel(r.source)}</span></td>
+      <td style="color:var(--text-3);font-size:11px">${r.timestamp}</td>
+    </tr>`).join('');
+}
+
+function updateStats() {
+  const total = allRows.length, last = allRows[0]?.plate || '—';
+  const avg = confArr.length ? (confArr.reduce((a,b)=>a+b,0)/confArr.length).toFixed(1)+'%' : '—';
+  const unique = new Set(allRows.map(r=>r.plate)).size;
+  ['stat-total','stat-last','stat-conf','stat-unique','hdr-total','hdr-last'].forEach(id=>{});
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-last').textContent  = last;
+  document.getElementById('stat-conf').textContent  = avg;
+  document.getElementById('stat-unique').textContent = unique;
+  document.getElementById('hdr-total').textContent  = total;
+  document.getElementById('hdr-last').textContent   = last;
+  document.getElementById('panel-count').textContent = `${total} plate${total!==1?'s':''}`;
+}
+
+setInterval(pollHistory, 1500); pollHistory();
+
+/* ══════════ STARTUP INFO ══════════ */
+const PRESET_META = {
+  universal: { icon:'🌐', label:'Universal' },
+  car:       { icon:'🚗', label:'Car' },
+  motorcycle:{ icon:'🏍', label:'Motorcycle' },
+  truck:     { icon:'🚛', label:'Truck/Bus' },
+};
+let activePreset = 'universal';
+
+async function loadInfo() {
+  try {
+    const r = await fetch('/api/info');
+    const j = await r.json();
+    // OCR badge
+    const pill  = document.getElementById('ocr-pill');
+    const label = document.getElementById('ocr-label');
+    if (j.tesseract_available) {
+      pill.classList.add('tess');
+      label.textContent = '✓ Tesseract 5 — A–Z 0–9';
+    } else {
+      label.textContent = '⚠ DNN — 0–9 A C E F only';
+    }
+    // Sync sliders from current settings
+    syncSliders(j.current_settings);
+  } catch {}
+}
+
+function syncSliders(s) {
+  const map = {
+    'sl-min-area':  [s.min_area,           'lbl-min-area',  v=>Math.round(v)],
+    'sl-max-area':  [s.max_area,           'lbl-max-area',  v=>Math.round(v)],
+    'sl-min-chars': [s.min_chars,          'lbl-min-chars', v=>Math.round(v)],
+    'sl-add-pixel': [s.add_pixel,          'lbl-add-pixel', v=>Math.round(v)],
+    'sl-solidity':  [s.keep_solidity_min,  'lbl-solidity',  v=>parseFloat(v).toFixed(2)],
+    'sl-hmin':      [s.keep_height_min,    'lbl-hmin',      v=>parseFloat(v).toFixed(2)],
+    'sl-hmax':      [s.keep_height_max,    'lbl-hmax',      v=>parseFloat(v).toFixed(2)],
+    'sl-conf-thr':  [s.conf_threshold,     'lbl-conf-thr',  v=>Math.round(parseFloat(v)*100)+'%'],
+    'sl-skip':      [s.skip_frames,        'lbl-skip',      v=>Math.round(v)],
+  };
+  Object.entries(map).forEach(([id, [val, lbl, fmt]]) => {
+    const el = document.getElementById(id);
+    const lb = document.getElementById(lbl);
+    if (el && val !== undefined) { el.value = val; lb.textContent = fmt(val); }
+  });
+}
+
+async function applyPreset(name) {
+  try {
+    const r = await fetch('/api/preset/' + name, { method:'POST' });
+    const j = await r.json();
+    if (j.status !== 'ok') { toast('Preset error.', 'err'); return; }
+    activePreset = name;
+    // Update preset buttons
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('preset-' + name)?.classList.add('active');
+    // Update video chip
+    const meta = PRESET_META[name] || { icon:'', label: name };
+    document.getElementById('preset-chip').textContent = meta.icon + ' ' + meta.label;
+    // Sync sliders
+    syncSliders(j.settings);
+    toast(`Preset: ${meta.label} applied.`, 'ok');
+  } catch { toast('Could not apply preset.', 'err'); }
+}
+
+loadInfo();
+
+/* ══════════ SETTINGS ══════════ */
+const sliders = [
+  {id:'sl-min-area', lbl:'lbl-min-area', key:'min_area',         fmt:v=>Math.round(v)},
+  {id:'sl-max-area', lbl:'lbl-max-area', key:'max_area',         fmt:v=>Math.round(v)},
+  {id:'sl-min-chars',lbl:'lbl-min-chars',key:'min_chars',        fmt:v=>Math.round(v)},
+  {id:'sl-add-pixel',lbl:'lbl-add-pixel',key:'add_pixel',        fmt:v=>Math.round(v)},
+  {id:'sl-solidity', lbl:'lbl-solidity', key:'keep_solidity_min',fmt:v=>parseFloat(v).toFixed(2)},
+  {id:'sl-hmin',     lbl:'lbl-hmin',     key:'keep_height_min',  fmt:v=>parseFloat(v).toFixed(2)},
+  {id:'sl-hmax',     lbl:'lbl-hmax',     key:'keep_height_max',  fmt:v=>parseFloat(v).toFixed(2)},
+  {id:'sl-conf-thr', lbl:'lbl-conf-thr', key:'conf_threshold',   fmt:v=>Math.round(parseFloat(v)*100)+'%'},
+  {id:'sl-skip',     lbl:'lbl-skip',     key:'skip_frames',      fmt:v=>Math.round(v)},
+];
+sliders.forEach(({id,lbl,fmt})=>{
+  document.getElementById(id).addEventListener('input',function(){document.getElementById(lbl).textContent=fmt(this.value);});
+});
+
+async function applySettings() {
+  const p={}; sliders.forEach(({id,key})=>{p[key]=parseFloat(document.getElementById(id).value);});
+  try {
+    const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+    r.ok?toast('Settings applied.','ok'):toast('Failed.','err');
+  }catch{toast('Server unreachable.','err');}
+}
+
+const DEFS={'sl-min-area':4100,'sl-max-area':15000,'sl-min-chars':6,'sl-add-pixel':4,'sl-solidity':0.15,'sl-hmin':0.50,'sl-hmax':0.95};
+function resetSettings(){
+  sliders.forEach(({id,lbl,fmt})=>{document.getElementById(id).value=DEFS[id];document.getElementById(lbl).textContent=fmt(DEFS[id]);});
+  applySettings();
+}
+
+/* ══════════ IMAGE UPLOAD ══════════ */
+function onDrag(e,id){e.preventDefault();document.getElementById(id).classList.add('drag-over');}
+function offDrag(id){document.getElementById(id).classList.remove('drag-over');}
+function onImgDrop(e){e.preventDefault();offDrag('img-dropzone');const f=e.dataTransfer.files[0];if(f)processImage(f);}
+function handleImageFile(e){const f=e.target.files[0];if(f)processImage(f);}
+
+async function processImage(file) {
+  document.getElementById('img-dropzone').style.display='none';
+  document.getElementById('img-result').classList.add('visible');
+  document.getElementById('img-loading').classList.add('visible');
+  document.getElementById('result-img').src=URL.createObjectURL(file);
+  const fd=new FormData(); fd.append('image',file);
+  try{
+    const res=await fetch('/api/detect_image',{method:'POST',body:fd});
+    const json=await res.json();
+    if(json.error){toast(json.error,'err');resetImageMode();return;}
+    document.getElementById('result-img').src='data:image/jpeg;base64,'+json.annotated_b64;
+    document.getElementById('img-loading').classList.remove('visible');
+    const area=document.getElementById('result-plates-area');
+    if(json.count===0){
+      area.innerHTML='<div class="no-plate-msg">No license plates detected in this image. Try adjusting detection parameters.</div>';
+    } else {
+      area.innerHTML='<div class="result-plates">'+json.detections.map(d=>`
+        <div class="rp-card">
+          <img class="rp-thumb" src="data:image/jpeg;base64,${d.img_b64}" alt="${d.plate}" />
+          <div>
+            <div class="rp-plate">${d.plate}</div>
+            <div class="rp-conf">${d.conf}% confidence</div>
+          </div>
+        </div>`).join('')+'</div>';
+      toast(`Detected ${json.count} plate${json.count!==1?'s':''}!`,'ok');
+    }
+    updateStats();
+  }catch(err){toast('Error processing image.','err');document.getElementById('img-loading').classList.remove('visible');}
+}
+
+function resetImageMode(){
+  document.getElementById('img-dropzone').style.display='';
+  document.getElementById('img-result').classList.remove('visible');
+  document.getElementById('img-loading').classList.remove('visible');
+  document.getElementById('result-img').src='';
+  document.getElementById('result-plates-area').innerHTML='';
+  document.getElementById('img-file-input').value='';
+}
+
+/* ══════════ VIDEO UPLOAD ══════════ */
+function onVidDrop(e){e.preventDefault();offDrag('vid-dropzone');const f=e.dataTransfer.files[0];if(f)uploadVideo(f);}
+function handleVideoFile(e){const f=e.target.files[0];if(f)uploadVideo(f);}
+
+function uploadVideo(file){
+  document.getElementById('vid-dropzone').style.display='none';
+  document.getElementById('vid-status').classList.add('visible');
+  document.getElementById('vid-status-name').textContent=file.name;
+  const fd=new FormData(); fd.append('video',file);
+  const xhr=new XMLHttpRequest(); xhr.open('POST','/api/upload_video');
+  xhr.upload.onprogress=e=>{
+    if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);document.getElementById('vid-progress').style.width=p+'%';document.getElementById('vid-pct').textContent=p+'%';}
+  };
+  xhr.onload=()=>{
+    document.getElementById('vid-status').classList.remove('visible');
+    const json=JSON.parse(xhr.responseText);
+    if(json.status==='ok'){
+      document.getElementById('vid-stream-box').classList.add('visible');
+      document.getElementById('vid-feed').src='/api/stream?t='+Date.now();
+      document.getElementById('vid-filename-chip').textContent=json.filename;
+      toast('Streaming: '+json.filename,'ok');
+    } else {toast(json.error||'Upload failed.','err');resetVideoMode();}
+  };
+  xhr.onerror=()=>{toast('Upload error.','err');resetVideoMode();};
+  xhr.send(fd);
+}
+
+function resetVideoMode(){
+  document.getElementById('vid-dropzone').style.display='';
+  document.getElementById('vid-status').classList.remove('visible');
+  document.getElementById('vid-stream-box').classList.remove('visible');
+  document.getElementById('vid-progress').style.width='0%';
+  document.getElementById('vid-pct').textContent='0%';
+  document.getElementById('vid-file-input').value='';
+}
+
+async function switchToDefault(){
+  try{await fetch('/api/use_default_video',{method:'POST'});
+    document.getElementById('live-feed').src='/api/stream?t='+Date.now();
+    document.getElementById('vid-feed').src='/api/stream?t='+Date.now();
+    toast('Switched to default test video.','ok');
+  }catch{toast('Error switching source.','err');}
+}
+
+/* ══════════ EXPORT & CLEAR ══════════ */
+function exportData(fmt){window.location.href=`/api/export?format=${fmt}`;toast('Exporting as '+fmt.toUpperCase()+'…','ok');}
+async function clearHistory(){
+  if(!confirm('Clear all detection history?'))return;
+  try{
+    await fetch('/api/history/clear',{method:'POST'});
+    allRows=[];confArr=[];knownCount=0;renderTable();updateStats();
+    document.getElementById('panel-feed').innerHTML='<div class="empty-pane"><div class="empty-icon">📷</div>Detections appear here in real-time.</div>';
+    toast('History cleared.','ok');
+  }catch{toast('Error clearing history.','err');}
+}
+
+/* ══════════ TOAST ══════════ */
+function toast(msg,type='ok'){
+  const el=document.createElement('div');
+  el.className=`toast ${type}`;
+  el.textContent=(type==='ok'?'✦ ':'✕ ')+msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>el.remove(),3500);
+}
+</script>
+</body>
+</html>
